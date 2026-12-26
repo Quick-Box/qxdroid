@@ -91,6 +91,19 @@ fun SIReaderPane(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
+        if (BuildConfig.DEBUG) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = { viewModel.sendTestPunch() }) {
+                    Text(text = "Test Punch")
+                }
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

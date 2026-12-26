@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.qxqx.qxdroid.ConnectionStatus
 import org.qxqx.qxdroid.QxService
+import java.time.LocalTime
 
 class SiViewModel : ViewModel() {
     val readOutLog = mutableStateListOf<SiReadOut>()
@@ -49,8 +50,19 @@ class SiViewModel : ViewModel() {
         }
     }
 
+    /** Publishes a fake live punch, for testing without SI hardware in debug builds. */
+    fun sendTestPunch() {
+        val now = SiMillis((LocalTime.now().toNanoOfDay() / 1_000_000).toInt())
+        qxService?.publishReadOut(SiReadOut.Punch(SiLivePunch(TEST_CARD_NUMBER, SiPunch(TEST_STATION_CODE, now))))
+    }
+
     fun clearLogs() {
         readOutLog.clear()
         hexLog.clear()
+    }
+
+    private companion object {
+        const val TEST_STATION_CODE = 42
+        const val TEST_CARD_NUMBER = 123456L
     }
 }
