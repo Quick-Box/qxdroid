@@ -312,7 +312,6 @@ class QxService : Service() {
         }
         val apiToken = qxApiToken
         if (shvClient.connectionStatus.value !is ConnectionStatus.Connected) {
-            publishLog.error(LOG_QX, "Card ${card.cardNumber} not pushed: not connected")
             return
         }
         if (apiToken.isEmpty()) {
