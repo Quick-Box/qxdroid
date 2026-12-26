@@ -232,6 +232,11 @@ class QxService : Service() {
         }
 
         val url = httpPostParams.url.trim()
+        // card fields with the optional sender added
+        val body = RpcValue.Map(buildMap {
+            putAll((readOut.card.toRpcValue() as RpcValue.Map).value)
+            sender.takeIf { it.isNotEmpty() }?.let { put("sender", RpcValue.String(it)) }
+        })
         serviceScope.launch {
             var connection: HttpURLConnection? = null
             try {
@@ -246,7 +251,7 @@ class QxService : Service() {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 connection.outputStream.use { output ->
-                    output.write(readOut.card.toRpcValue().toCpon().toByteArray(Charsets.UTF_8))
+                    output.write(body.toCpon().toByteArray(Charsets.UTF_8))
                 }
                 val responseCode = connection.responseCode
                 if (responseCode !in 200..299) {

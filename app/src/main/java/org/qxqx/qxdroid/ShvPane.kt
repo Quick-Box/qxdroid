@@ -117,7 +117,7 @@ fun ShvPane(
             },
             label = { Text("Sender") },
             placeholder = { Text("e.g. finish") },
-            supportingText = { Text("Sent with read cards to the Qx server") },
+            supportingText = { Text("Sent with read cards to the HTTP and Qx servers") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
