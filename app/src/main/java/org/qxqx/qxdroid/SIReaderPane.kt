@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,15 +22,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,6 +60,7 @@ fun SIReaderPane(
     val connectionStatus = viewModel.connectionStatus
 
     var isHexPaneExpanded by rememberSaveable { mutableStateOf(false) }
+    var isMenuExpanded by remember { mutableStateOf(false) }
     val hexListState = rememberLazyListState()
     val readActivityDataState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -78,54 +84,56 @@ fun SIReaderPane(
     Column(modifier = modifier) {
         Row(
             modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = connectionStatus.toString(),
                 color = Color.White,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(connectionStatus.color())
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             )
-        }
-        if (BuildConfig.DEBUG) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(onClick = { viewModel.sendTestPunch() }) {
-                    Text(text = "Test Punch")
+            Box {
+                IconButton(onClick = { isMenuExpanded = true }) {
+                    Icon(imageVector = Icons.Default.Menu, contentDescription = "Menu")
                 }
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(onClick = {
-                val sendIntent = Intent().apply {
-                    action = Intent.ACTION_SEND
-                    putExtra(Intent.EXTRA_TEXT, hexLog.joinToString("\n"))
-                    type = "text/plain"
+                DropdownMenu(
+                    expanded = isMenuExpanded,
+                    onDismissRequest = { isMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Share Hex") },
+                        onClick = {
+                            isMenuExpanded = false
+                            val sendIntent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                putExtra(Intent.EXTRA_TEXT, hexLog.joinToString("\n"))
+                                type = "text/plain"
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, null))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Clear Log") },
+                        onClick = {
+                            isMenuExpanded = false
+                            viewModel.clearLogs()
+                        }
+                    )
+                    if (BuildConfig.DEBUG) {
+                        DropdownMenuItem(
+                            text = { Text("Test Punch") },
+                            onClick = {
+                                isMenuExpanded = false
+                                viewModel.sendTestPunch()
+                            }
+                        )
+                    }
                 }
-                val shareIntent = Intent.createChooser(sendIntent, null)
-                context.startActivity(shareIntent)
-            }) {
-                Text(text = "Share Hex")
-            }
-            OutlinedButton(onClick = { 
-                viewModel.clearLogs()
-            }) {
-                Text(text = "Clear Log")
             }
         }
         Column(Modifier.fillMaxSize()) {
