@@ -87,6 +87,13 @@ fun LogPane(
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Share Log CPON") },
+                        onClick = {
+                            isMenuExpanded = false
+                            shareText(context, readOutLog.toCpon())
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Clear Log") },
                         onClick = {
                             isMenuExpanded = false

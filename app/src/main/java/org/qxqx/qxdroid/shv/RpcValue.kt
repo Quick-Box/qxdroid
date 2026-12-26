@@ -176,6 +176,47 @@ sealed class RpcValue {
     }
 }
 
+/**
+ * CPON with every container item on its own line, indented by [indent] per nesting level.
+ * Scalars, empty containers and meta-data are written on one line.
+ */
+fun RpcValue.toCponIndented(indent: String = "  "): String =
+    StringBuilder().also { appendCponIndented(it, indent, 0) }.toString()
+
+private fun RpcValue.appendCponIndented(sb: StringBuilder, indent: String, level: Int) {
+    meta?.let { sb.append(it.valueToCpon()) }
+
+    fun <T> container(open: String, close: String, items: Collection<T>, writeItem: (T) -> Unit) {
+        sb.append(open)
+        if (items.isNotEmpty()) {
+            sb.append('\n')
+            items.forEachIndexed { index, item ->
+                repeat(level + 1) { sb.append(indent) }
+                writeItem(item)
+                if (index < items.size - 1) sb.append(',')
+                sb.append('\n')
+            }
+            repeat(level) { sb.append(indent) }
+        }
+        sb.append(close)
+    }
+
+    when (this) {
+        is RpcValue.List -> container("[", "]", value) {
+            it.appendCponIndented(sb, indent, level + 1)
+        }
+        is RpcValue.Map -> container("{", "}", value.entries) { (key, item) ->
+            sb.append('"').append(key).append("\":")
+            item.appendCponIndented(sb, indent, level + 1)
+        }
+        is RpcValue.IMap -> container("i{", "}", value.entries) { (key, item) ->
+            sb.append(key).append(':')
+            item.appendCponIndented(sb, indent, level + 1)
+        }
+        else -> sb.append(valueToCpon())
+    }
+}
+
 // Minimal MetaMap
 class MetaMap {
     val map = LinkedHashMap<MetaKey, RpcValue>()
