@@ -20,7 +20,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AppShortcut
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Cloud
@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private val shvViewModel: ShvViewModel by viewModels()
     private val siViewModel: SiViewModel by viewModels()
     private val btViewModel: BtleReaderViewModel by viewModels()
+    private val logViewModel: LogViewModel by viewModels()
     private lateinit var usbPermissionReceiver: BroadcastReceiver
 
     private var qxService: QxService? = null
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
             shvViewModel.setService(qxService!!)
             siViewModel.setService(qxService!!)
             btViewModel.setService(qxService!!)
+            logViewModel.setService(qxService!!)
 
             // Try to auto-connect once the service is available
             tryAutoConnect()
@@ -107,7 +109,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             QxDroidTheme {
-                QxDroidApp(siViewModel, shvViewModel, btViewModel)
+                QxDroidApp(siViewModel, shvViewModel, btViewModel, logViewModel)
             }
         }
         handleIntent(intent)
@@ -218,6 +220,7 @@ fun QxDroidApp(
     siViewModel: SiViewModel = viewModel(),
     shvViewModel: ShvViewModel = viewModel(),
     btViewModel: BtleReaderViewModel = viewModel(),
+    logViewModel: LogViewModel = viewModel(),
 ) {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.SI_READER) }
 
@@ -258,8 +261,9 @@ fun QxDroidApp(
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
-                AppDestinations.PROFILE -> {
-                    ProfilePane(
+                AppDestinations.LOG -> {
+                    LogPane(
+                        viewModel = logViewModel,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -275,7 +279,7 @@ enum class AppDestinations(
     SI_READER("USB Reader", Icons.Default.AppShortcut),
     BT_READER("BT Reader", Icons.Filled.Bluetooth),
     SHV_CLOUD("Cloud", Icons.Filled.Cloud),
-    PROFILE("Profile", Icons.Default.AccountBox),
+    LOG("Log", Icons.AutoMirrored.Filled.List),
 }
 
 @Preview(showBackground = true)

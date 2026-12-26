@@ -18,9 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 
@@ -53,11 +51,31 @@ class QxService : Service() {
     private val _siConnectionStatus = MutableStateFlow<ConnectionStatus>(ConnectionStatus.Disconnected("Not connected"))
     val siConnectionStatus = _siConnectionStatus.asStateFlow()
 
-    private val _readOutEvents = MutableSharedFlow<SiReadOut>()
-    val readOutEvents = _readOutEvents.asSharedFlow()
+    // readouts of all the readers (USB, BT)
+    private val readOutLog = RingLog<ReadOutLogEntry>(READOUT_LOG_CAPACITY)
+    val readOutLogEntries = readOutLog.entries
 
-    private val _usbHexLog = MutableSharedFlow<String>()
-    val usbHexLog = _usbHexLog.asSharedFlow()
+    fun clearReadOutLog() = readOutLog.clear()
+
+    // raw data and connection messages, one log per reader
+    private val usbDeviceLog = RingLog<DeviceLogEntry>(DEVICE_LOG_CAPACITY)
+    val usbDeviceLogEntries = usbDeviceLog.entries
+    private val btDeviceLog = RingLog<DeviceLogEntry>(DEVICE_LOG_CAPACITY)
+    val btDeviceLogEntries = btDeviceLog.entries
+
+    private fun deviceLog(source: ReaderSource): RingLog<DeviceLogEntry>? = when (source) {
+        ReaderSource.USB -> usbDeviceLog
+        ReaderSource.BT -> btDeviceLog
+        ReaderSource.TEST -> null
+    }
+
+    fun logDevice(source: ReaderSource, message: String) {
+        deviceLog(source)?.add(DeviceLogEntry(System.currentTimeMillis(), message))
+    }
+
+    fun clearDeviceLog(source: ReaderSource) {
+        deviceLog(source)?.clear()
+    }
 
     private var usbConnection: UsbDeviceConnection? = null
     private var usbSerialPort: UsbSerialPort? = null
@@ -114,17 +132,12 @@ class QxService : Service() {
         usbSiProtocolDecoder = UsbSiProtocolDecoder(
             sendSiFrame = { frame -> usbSerialPortManager.sendDataFrame(frame) },
             onCardRead = { card ->
-                val readOut = SiReadOut.Card(card)
-                serviceScope.launch {
-                    publishReadOut(readOut)
-                }
+                publishReadOut(SiReadOut.Card(card), ReaderSource.USB)
             }
         )
 
         usbSerialPortManager = UsbSerialPortManager(
-            onRawData = { data ->
-                serviceScope.launch { _usbHexLog.emit(bytesToHex(data)) }
-            },
+            onRawData = { data -> logDevice(ReaderSource.USB, bytesToHex(data)) },
             onDataFrame = { frame ->
                 usbSiProtocolDecoder.onDataFrame(frame)
                 handleSiDataFrame(frame)
@@ -270,9 +283,9 @@ class QxService : Service() {
         }
     }
 
-    fun publishReadOut(readOut: SiReadOut) {
+    fun publishReadOut(readOut: SiReadOut, source: ReaderSource) {
+        readOutLog.add(ReadOutLogEntry(System.currentTimeMillis(), source, readOut))
         serviceScope.launch {
-            _readOutEvents.emit(readOut)
             publishToShv(readOut)
             when (readOut) {
                 is SiReadOut.Card -> pushReadCardToQx(readOut.card)
@@ -292,7 +305,7 @@ class QxService : Service() {
             else -> null
         }
         readOut?.let {
-            publishReadOut(it)
+            publishReadOut(it, ReaderSource.USB)
         }
     }
 
@@ -408,6 +421,8 @@ class QxService : Service() {
     private fun Exception.errorText(): String = message ?: javaClass.simpleName
 
     companion object {
+        private const val READOUT_LOG_CAPACITY = 1000
+        private const val DEVICE_LOG_CAPACITY = 2000
         private const val LOG_SHV = "SHV"
         private const val LOG_QX = "Qx"
         private const val LOG_HTTP = "HTTP"

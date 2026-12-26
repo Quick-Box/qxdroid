@@ -8,32 +8,20 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
 import org.qxqx.qxdroid.bt.BtleReaderViewModel
 
 @Composable
@@ -52,10 +39,7 @@ fun BTReaderPane(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val readListState = rememberLazyListState()
-    val connectionListState = rememberLazyListState()
-    var isConnectionLogExpanded by rememberSaveable { mutableStateOf(false) }
+    val deviceLog by viewModel.deviceLog.collectAsState()
     val scanPermissions = arrayOf(
         Manifest.permission.BLUETOOTH_SCAN,
         Manifest.permission.BLUETOOTH_CONNECT,
@@ -100,18 +84,6 @@ fun BTReaderPane(
     LaunchedEffect(Unit) {
         if (!hasScanPermissions) permissionLauncher.launch(scanPermissions)
     }
-    LaunchedEffect(viewModel.readOutLog.size) {
-        if (viewModel.readOutLog.isNotEmpty()) {
-            coroutineScope.launch { readListState.animateScrollToItem(viewModel.readOutLog.lastIndex) }
-        }
-    }
-    LaunchedEffect(viewModel.connectionLog.size) {
-        if (viewModel.connectionLog.isNotEmpty()) {
-            coroutineScope.launch {
-                connectionListState.animateScrollToItem(viewModel.connectionLog.lastIndex)
-            }
-        }
-    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Text(
@@ -151,7 +123,7 @@ fun BTReaderPane(
                 )
             }
 
-            OutlinedButton(onClick = viewModel::clearLogs) {
+            OutlinedButton(onClick = viewModel::clearDeviceLog) {
                 Text("Clear Log")
             }
         }
@@ -164,51 +136,12 @@ fun BTReaderPane(
             )
         }
 
-
-        Column(
-            modifier = if (isConnectionLogExpanded) Modifier.weight(1f) else Modifier,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { isConnectionLogExpanded = !isConnectionLogExpanded }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "BTLE Connect Log",
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = if (isConnectionLogExpanded) Icons.Default.ArrowDropUp
-                    else Icons.Default.ArrowDropDown,
-                    contentDescription = if (isConnectionLogExpanded) "Collapse" else "Expand",
-                )
-            }
-            HorizontalDivider()
-            if (isConnectionLogExpanded) {
-                LazyColumn(state = connectionListState) {
-                    items(viewModel.connectionLog) { message ->
-                        Text(
-                            text = message,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-        }
-
         Text(
-            text = "Card Readout",
+            text = "BTLE Connect Log",
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         HorizontalDivider()
-        ReadActivityLog(
-            log = viewModel.readOutLog,
-            listState = readListState,
-            modifier = Modifier.weight(1f),
-        )
+        DeviceLog(entries = deviceLog, modifier = Modifier.weight(1f))
     }
 }
