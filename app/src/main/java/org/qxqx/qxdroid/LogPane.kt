@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.qxqx.qxdroid.si.CardKind
@@ -50,6 +51,7 @@ fun LogPane(
 
     var isMenuExpanded by remember { mutableStateOf(false) }
     val readOutLogState = rememberLazyListState()
+    val context = LocalContext.current
 
     LaunchedEffect(readOutLog.size) {
         if (readOutLog.isNotEmpty()) {
@@ -78,6 +80,13 @@ fun LogPane(
                     onDismissRequest = { isMenuExpanded = false }
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Share Log") },
+                        onClick = {
+                            isMenuExpanded = false
+                            shareText(context, readOutLog.joinToString("\n") { it.format() })
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Clear Log") },
                         onClick = {
                             isMenuExpanded = false
@@ -103,6 +112,16 @@ fun LogPane(
             modifier = Modifier.weight(1f),
         )
     }
+}
+
+private fun ReadOutLogEntry.format(): String =
+    "${logTimestampToString(timestamp)} [${source.label}] ${readOut.describe()}"
+
+private fun SiReadOut.describe(): String = when (this) {
+    is SiReadOut.Card -> card.toString()
+    is SiReadOut.Punch -> punch.toString()
+    is SiReadOut.CardDetected -> command.toString()
+    is SiReadOut.CardRemoved -> command.toString()
 }
 
 @Composable

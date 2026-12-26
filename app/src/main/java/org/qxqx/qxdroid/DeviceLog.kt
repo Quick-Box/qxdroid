@@ -20,7 +20,10 @@ private val deviceLogTimeFormat = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue() = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
 }
 
-fun DeviceLogEntry.format(): String = "${deviceLogTimeFormat.get()!!.format(Date(timestamp))} $message"
+/** Formats a log entry timestamp as `HH:mm:ss.SSS`. */
+fun logTimestampToString(timestamp: Long): String = deviceLogTimeFormat.get()!!.format(Date(timestamp))
+
+fun DeviceLogEntry.format(): String = "${logTimestampToString(timestamp)} $message"
 
 /** Scrolling list of a reader's raw data and connection messages, follows the newest entry. */
 @Composable
@@ -46,9 +49,14 @@ fun DeviceLog(
 }
 
 fun shareDeviceLog(context: Context, entries: List<DeviceLogEntry>) {
+    shareText(context, entries.joinToString("\n") { it.format() })
+}
+
+/** Opens the system share sheet with plain [text]. */
+fun shareText(context: Context, text: String) {
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND
-        putExtra(Intent.EXTRA_TEXT, entries.joinToString("\n") { it.format() })
+        putExtra(Intent.EXTRA_TEXT, text)
         type = "text/plain"
     }
     context.startActivity(Intent.createChooser(sendIntent, null))
