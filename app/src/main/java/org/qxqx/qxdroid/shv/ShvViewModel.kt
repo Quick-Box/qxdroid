@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.qxqx.qxdroid.AppSettings
 import org.qxqx.qxdroid.ConnectionStatus
+import org.qxqx.qxdroid.DEFAULT_SENDER
 import org.qxqx.qxdroid.HttpPostParams
 import org.qxqx.qxdroid.PublishLogEntry
 import org.qxqx.qxdroid.QxService
@@ -47,6 +48,13 @@ class ShvViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = HttpPostParams("", false)
         )
 
+    val sender: StateFlow<String> = appSettings.sender
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = DEFAULT_SENDER
+        )
+
     private val _publishLog = MutableStateFlow<List<PublishLogEntry>>(emptyList())
     val publishLog: StateFlow<List<PublishLogEntry>> = _publishLog.asStateFlow()
 
@@ -71,6 +79,12 @@ class ShvViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPublishLog() {
         qxService?.clearPublishLog()
+    }
+
+    fun saveSender(sender: String) {
+        viewModelScope.launch {
+            appSettings.saveSender(sender)
+        }
     }
 
     fun savePostQxEnabled(enabled: Boolean) {

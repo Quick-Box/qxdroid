@@ -63,6 +63,7 @@ fun ShvPane(
     val httpPostParams by viewModel.httpPostParams.collectAsState()
     val postQxEnabled by viewModel.postQxEnabled.collectAsState()
     val publishLog by viewModel.publishLog.collectAsState()
+    val savedSender by viewModel.sender.collectAsState()
     var showLog by remember { mutableStateOf(false) }
 
     if (showLog) {
@@ -81,6 +82,11 @@ fun ShvPane(
     var preset by remember { mutableStateOf(connectionParams.preset) }
     var postUrl by remember { mutableStateOf(httpPostParams.url) }
     var postEnabled by remember { mutableStateOf(httpPostParams.enabled) }
+    var sender by remember { mutableStateOf(savedSender) }
+
+    LaunchedEffect(savedSender) {
+        sender = savedSender
+    }
 
     LaunchedEffect(connectionParams) {
         host = connectionParams.host
@@ -103,6 +109,18 @@ fun ShvPane(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        OutlinedTextField(
+            value = sender,
+            onValueChange = {
+                sender = it
+                viewModel.saveSender(it)
+            },
+            label = { Text("Sender") },
+            placeholder = { Text("e.g. finish") },
+            supportingText = { Text("Sent with read cards to the Qx server") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically

@@ -218,7 +218,6 @@ fun QxDroidApp(
     siViewModel: SiViewModel = viewModel(),
     shvViewModel: ShvViewModel = viewModel(),
     btViewModel: BtleReaderViewModel = viewModel(),
-    profileViewModel: ProfileViewModel = viewModel()
 ) {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.SI_READER) }
 
@@ -261,7 +260,6 @@ fun QxDroidApp(
                 }
                 AppDestinations.PROFILE -> {
                     ProfilePane(
-                        viewModel = profileViewModel,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
