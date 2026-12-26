@@ -37,6 +37,7 @@ import org.qxqx.qxdroid.si.toQxReadCard
 import org.qxqx.qxdroid.si.toSiRecCommand
 import org.qxqx.qxdroid.si.SiCardDetected
 import org.qxqx.qxdroid.si.SiCardRemoved
+import org.qxqx.qxdroid.si.SiLivePunch
 import timber.log.Timber
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -279,6 +280,7 @@ class QxService : Service() {
         val readOut = when (cmd) {
             is SiCardDetected -> SiReadOut.CardDetected(cmd)
             is SiCardRemoved -> SiReadOut.CardRemoved(cmd)
+            is SiLivePunch -> SiReadOut.Punch(cmd)
             else -> null
         }
         readOut?.let {

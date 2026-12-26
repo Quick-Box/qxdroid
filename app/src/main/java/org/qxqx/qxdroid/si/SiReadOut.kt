@@ -9,7 +9,7 @@ sealed class SiReadOut {
         }
     }
 
-    data class Punch(val punch: SiPunch) : SiReadOut() {
+    data class Punch(val punch: SiLivePunch) : SiReadOut() {
         override fun toRpcValue(): RpcValue {
             return punch.toRpcValue()
         }

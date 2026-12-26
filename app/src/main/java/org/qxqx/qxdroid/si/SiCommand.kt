@@ -9,6 +9,7 @@ import java.time.LocalDate
 enum class SiCmd(val code: Int) {
     INVALID(0),
     STATION_BEEP(0x06),
+    TRANSMIT_RECORD(0xD3),
     GET_CARD_5(0xB1),
     GET_CARD_6(0xE1),
     CARD_DETECTED_5(0xE5),
@@ -97,9 +98,32 @@ data class SiCardRemoved(
     }
 }
 
+/**
+ * Live punch sent by a station in autosend mode (transmit record, command 0xD3).
+ * Punch time is seconds since midnight, [NO_TIME] if the station does not provide it.
+ */
+data class SiLivePunch(
+    val cardNumber: Long,
+    val punch: SiPunch,
+) : SiRecCommand() {
+    fun toRpcValue(): RpcValue {
+        return RpcValue.Map(
+            mapOf(
+                "cardNumber" to RpcValue.Int(cardNumber),
+                "code" to RpcValue.Int(punch.code),
+                "time" to RpcValue.Int(punch.time),
+            )
+        )
+    }
+
+    override fun toString(): String {
+        return "Punch: card $cardNumber code: ${punch.code} time: ${timeToString(punch.time)}"
+    }
+}
+
 data class SiPunch(
-    var code: Int,
-    var time: Int,
+    val code: Int,
+    val time: Int,
 ) {
     fun toRpcValue(): RpcValue {
         return RpcValue.Map(
@@ -218,8 +242,34 @@ private fun parseDataLayoutCardDetectedRemoved(data: ByteArray): Triple<Int, UIn
     return Triple(cardSerie, stationNumber, cardNumber.toLong())
 }
 
+/** Card number from SI3..SI0 bytes, SI-Card 5 numbers are encoded as series * 100000 + number. */
+private fun decodeCardNumber(data: ByteArray, offset: Int): Long {
+    val number = getUInt24(data, offset + 1).toLong()
+    if (number < 500000L) {
+        val series = getUByte(data, offset + 1).toInt()
+        val cardNumber = getUInt16(data, offset + 2).toLong()
+        return if (series < 2) cardNumber else series * 100000L + cardNumber
+    }
+    return number
+}
+
+private fun parseLivePunch(data: ByteArray): SiLivePunch {
+    // CN1, CN0, SI3, SI2, SI1, SI0, TD, TH, TL, TSS, MEM2, MEM1, MEM0
+    if (data.size < 9) {
+        throw IllegalArgumentException("Transmit record data length must be at least 9 bytes")
+    }
+    val stationCode = getUInt16(data, 0).toInt()
+    val cardNumber = decodeCardNumber(data, 2)
+    val td = getUByte(data, 6).toInt()
+    // TH, TL is 12h time, TD bit 0 is set for PM
+    val time12h = getUInt16(data, 7).toInt()
+    val time = if (time12h == NO_TIME) NO_TIME else time12h + (td and 1) * 12 * 3600
+    return SiLivePunch(cardNumber, SiPunch(stationCode, time))
+}
+
 fun toSiRecCommand(frame: SiDataFrame): SiRecCommand {
     return when (val command = SiCmd.fromCode(frame.command)) {
+        SiCmd.TRANSMIT_RECORD -> parseLivePunch(frame.data)
         SiCmd.CARD_REMOVED -> {
             val (cardSerie, stationNumber, cardNumber) = parseDataLayoutCardDetectedRemoved(frame.data)
             SiCardRemoved( stationNumber, cardSerie, cardNumber)

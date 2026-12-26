@@ -8,6 +8,8 @@ import org.qxqx.qxdroid.si.SiCardDetected
 import org.qxqx.qxdroid.si.SiCardRemoved
 import org.qxqx.qxdroid.si.SiCmd
 import org.qxqx.qxdroid.si.SiDataFrame
+import org.qxqx.qxdroid.si.SiLivePunch
+import org.qxqx.qxdroid.si.SiPunch
 import org.qxqx.qxdroid.si.SiReadOut
 import org.qxqx.qxdroid.si.UsbSiProtocolDecoder
 import org.qxqx.qxdroid.si.toSiRecCommand
@@ -54,6 +56,21 @@ class SiCommandTest {
         )
         val result = toSiRecCommand(frame)
         assertEquals(expected, result)
+    }
+
+    @Test
+    fun `toSiCommand should parse live punch transmit record`() {
+        // CN1 CN0, SI3..SI0, TD (PM), TH TL = 3600 s, TSS = 128/256 s, MEM2..MEM0
+        val frame = SiDataFrame(SiCmd.TRANSMIT_RECORD.code, bytesFromHex("001F 0016F57F 01 0E10 80 000000"))
+        val expected = SiLivePunch(cardNumber = 1504639L, punch = SiPunch(code = 31, time = 13 * 3600))
+        assertEquals(expected, toSiRecCommand(frame))
+    }
+
+    @Test
+    fun `toSiCommand should parse live punch of card 5`() {
+        val frame = SiDataFrame(SiCmd.TRANSMIT_RECORD.code, bytesFromHex("0020 000110E9 00 EEEE 00 000000"))
+        val expected = SiLivePunch(cardNumber = 4329L, punch = SiPunch(code = 32, time = NO_TIME))
+        assertEquals(expected, toSiRecCommand(frame))
     }
 
     @Test
@@ -215,6 +232,51 @@ class SiCommandTest {
             listOf(6, 7),
             sentFrames.filter { it.command == SiCmd.GET_CARD_6.code }.map { it.data.single().toInt() }
         )
+    }
+
+    @Test
+    fun `tcard reads punches across blocks 0 and 1`() {
+        var readCard: SiCard? = null
+        val decoder = UsbSiProtocolDecoder(
+            sendSiFrame = {},
+            onCardRead = { card -> readCard = card }
+        )
+        // block 0 holds 9 punch records from record 7, block 1 the rest
+        val punches = (1..12).map { code -> code to (3_000 + code) }
+        val block0 = ByteArray(128).also { data ->
+            data[22] = punches.size.toByte()
+            data[24] = CardKind.TCARD.code.toByte()
+            // card number 6000123
+            data[25] = 0x5B
+            data[26] = 0x8D.toByte()
+            data[27] = 0xFB.toByte()
+            tCardPunchRecords(punches.take(9)).copyInto(data, destinationOffset = 7 * 8)
+        }
+        val block1 = tCardPunchRecords(punches.drop(9)).copyOf(128)
+
+        decoder.onDataFrame(card89ptResponse(0, block0))
+        decoder.onDataFrame(card89ptResponse(1, block1))
+
+        assertNotNull(readCard)
+        assertEquals(6000123L, readCard!!.cardNumber)
+        assertEquals(CardKind.TCARD, readCard.cardKind)
+        assertEquals(punches, readCard.punches.map { it.code to it.time })
+    }
+
+    private fun card89ptResponse(blockNumber: Int, blockData: ByteArray): SiDataFrame {
+        val responseData = ByteArray(131)
+        responseData[2] = blockNumber.toByte()
+        blockData.copyInto(responseData, destinationOffset = 3)
+        return SiDataFrame(SiCmd.GET_CARD_89pt.code, responseData)
+    }
+
+    private fun tCardPunchRecords(punches: List<Pair<Int, Int>>): ByteArray = ByteArray(punches.size * 8).also { data ->
+        punches.forEachIndexed { index, (code, time) ->
+            val offset = index * 8
+            data[offset] = code.toByte()
+            data[offset + 5] = (time shr 8).toByte()
+            data[offset + 6] = time.toByte()
+        }
     }
 
     private fun card6Response(blockNumber: Int, blockData: ByteArray): SiDataFrame {

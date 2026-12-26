@@ -47,6 +47,9 @@ class UsbSiProtocolDecoder(
                 is SiCardRemoved -> {
                     Timber.d("Card removed: $sicmd")
                 }
+                is SiLivePunch -> {
+                    Timber.d("Live punch: $sicmd")
+                }
                 is SiacMeasureBatteryVoltageResp -> {
                     Timber.d("SIAC battery voltage read: $sicmd")
                     sendSiFrame(GetSiCard89ptRq(3).toSiFrame())
@@ -163,8 +166,10 @@ class UsbSiProtocolDecoder(
         val count = min(128 / 4, card.punches.size - punchesReadCount)
         for (i in 0 until count) {
             val offset = i * 4
-            card.punches[punchesReadCount + i].code = getUByte(data, offset + 1).toInt()
-            card.punches[punchesReadCount + i].time = getUInt16(data, offset + 2).toInt()
+            card.punches[punchesReadCount + i] = SiPunch(
+                getUByte(data, offset + 1).toInt(),
+                getUInt16(data, offset + 2).toInt(),
+            )
         }
         punchesReadCount += count
     }
@@ -209,8 +214,10 @@ class UsbSiProtocolDecoder(
         val maxCount = min(128 / 4 - recordOffset, card.punches.size - punchesReadCount)
         for (i in 0 until maxCount) {
             val offset = (recordOffset + i) * 4
-            card.punches[punchesReadCount + i].code = getUByte(data, offset + 1).toInt()
-            card.punches[punchesReadCount + i].time = getUInt16(data, offset + 2).toInt()
+            card.punches[punchesReadCount + i] = SiPunch(
+                getUByte(data, offset + 1).toInt(),
+                getUInt16(data, offset + 2).toInt(),
+            )
         }
         punchesReadCount += maxCount
     }
@@ -222,8 +229,10 @@ class UsbSiProtocolDecoder(
         val maxCount = min(128 / 8 - recordOffset, card.punches.size - punchesReadCount)
         for (i in 0 until maxCount) {
             val offset = (recordOffset + i) * 8
-            card.punches[i].code = getUByte(data, offset + 0).toInt()
-            card.punches[i].time = getUInt16(data, offset + 5).toInt()
+            card.punches[punchesReadCount + i] = SiPunch(
+                getUByte(data, offset + 0).toInt(),
+                getUInt16(data, offset + 5).toInt(),
+            )
         }
         punchesReadCount += maxCount
     }
