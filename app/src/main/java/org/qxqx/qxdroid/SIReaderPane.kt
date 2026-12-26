@@ -217,12 +217,7 @@ fun ReadActivityLog(
                                 Spacer(modifier = Modifier.height(8.dp))
                                 card.punches.forEachIndexed { punchIndex, punch ->
                                     val prevTime = if (punchIndex == 0) card.startTime else card.punches[punchIndex - 1].time
-                                    val diffTime = if (prevTime != NO_TIME && punch.time != NO_TIME) {
-                                        val d = punch.time - prevTime
-                                        if (d < 0) d + 86400 else d
-                                    } else {
-                                        NO_TIME
-                                    }
+                                    val diffTime = prevTime?.let { prev -> punch.time?.since(prev) }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()

@@ -119,15 +119,15 @@ class UsbSiProtocolDecoder(
         if(cardSerie > 1) {
             cardNumber += 100000 * cardSerie
         }
-        val startTime = getUInt16(data,0x13).toInt()
-        val finishTime = getUInt16(data,0x15).toInt()
+        val startTime = getSiTime(data,0x13)
+        val finishTime = getSiTime(data,0x15)
         val punchCount = byte(0x17).toInt() - 1
-        val checkTime = getUInt16(data,0x19).toInt()
+        val checkTime = getSiTime(data,0x19)
         val punches = mutableListOf<SiPunch>()
         for (i in 0 until punchCount) {
             val offset = 0x20 + i / 5 * 16 + 1 + 3 * (i % 5)
             val code = byte(offset)
-            val punchTime = getUInt16(data, offset + 1).toInt()
+            val punchTime = getSiTime(data, offset + 1)
             val punch = SiPunch(code.toInt(), punchTime)
             punches.add(punch)
         }
@@ -147,14 +147,14 @@ class UsbSiProtocolDecoder(
             assert(cardKind == CardKind.CARD_6)
             val cardNumber = getUInt24(data, 2 * 4 + 3).toLong()
             val punchCount = getUByte(data, 4 * 4 + 2).toInt()
-            val finishTime = getUInt16(data, 5 * 4 + 2).toInt()
-            val startTime = getUInt16(data, 6 * 4 + 2).toInt()
-            val checkTime = getUInt16(data, 7 * 4 + 2).toInt()
+            val finishTime = getSiTime(data, 5 * 4 + 2)
+            val startTime = getSiTime(data, 6 * 4 + 2)
+            val checkTime = getSiTime(data, 7 * 4 + 2)
 
             currentCard = SiCard(
                 cardKind!!, cardNumber, checkTime, startTime, finishTime, Array<SiPunch>(
                     punchCount,
-                    init = { SiPunch(0, 0) }
+                    init = { SiPunch(0, null) }
                 )
             )
             punchesReadCount = 0
@@ -168,7 +168,7 @@ class UsbSiProtocolDecoder(
             val offset = i * 4
             card.punches[punchesReadCount + i] = SiPunch(
                 getUByte(data, offset + 1).toInt(),
-                getUInt16(data, offset + 2).toInt(),
+                getSiTime(data, offset + 2),
             )
         }
         punchesReadCount += count
@@ -216,7 +216,7 @@ class UsbSiProtocolDecoder(
             val offset = (recordOffset + i) * 4
             card.punches[punchesReadCount + i] = SiPunch(
                 getUByte(data, offset + 1).toInt(),
-                getUInt16(data, offset + 2).toInt(),
+                getSiTime(data, offset + 2),
             )
         }
         punchesReadCount += maxCount
@@ -231,7 +231,7 @@ class UsbSiProtocolDecoder(
             val offset = (recordOffset + i) * 8
             card.punches[punchesReadCount + i] = SiPunch(
                 getUByte(data, offset + 0).toInt(),
-                getUInt16(data, offset + 5).toInt(),
+                getSiTime(data, offset + 5),
             )
         }
         punchesReadCount += maxCount
@@ -285,9 +285,9 @@ fun getUInt24(data: ByteArray, offset: Int): UInt {
     return ret
 }
 private fun parseCard89ptFirstBlockData(data: ByteArray): SiCard {
-    val checkTime = getUInt16(data, 2 * 4 + 2).toInt()
-    val startTime = getUInt16(data, 3 * 4 + 2).toInt()
-    val finishTime = getUInt16(data, 4 * 4 + 2).toInt()
+    val checkTime = getSiTime(data, 2 * 4 + 2)
+    val startTime = getSiTime(data, 3 * 4 + 2)
+    val finishTime = getSiTime(data, 4 * 4 + 2)
     val cardNumber = getUInt24(data, 6 * 4 + 1).toLong()
     val punchCount = getUByte(data, 5 * 4 + 2).toInt()
     val cardCode = getUByte(data, 6 * 4 + 0).toUInt()
@@ -302,7 +302,10 @@ private fun parseCard89ptFirstBlockData(data: ByteArray): SiCard {
     return SiCard(
         cardKind, cardNumber, checkTime, startTime, finishTime, Array<SiPunch>(
             punchCount,
-            init = { SiPunch(0, 0) }
+            init = { SiPunch(0, null) }
         )
     )
 }
+
+/** Raw SI time in seconds at [offset] as [SiMillis], `null` if there is no time. */
+private fun getSiTime(data: ByteArray, offset: Int): SiMillis? = SiMillis.fromSiSeconds(getUInt16(data, offset).toInt())

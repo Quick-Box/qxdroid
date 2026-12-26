@@ -5,6 +5,8 @@ import org.qxqx.qxdroid.si.SiCard
 import org.qxqx.qxdroid.si.SiCardDetected
 import org.qxqx.qxdroid.si.SiCardRemoved
 import org.qxqx.qxdroid.si.SiCmd
+import org.qxqx.qxdroid.si.SiMillis
+import org.qxqx.qxdroid.si.SiMillis.Companion.MSEC_PER_DAY
 import org.qxqx.qxdroid.si.SiPunch
 import org.qxqx.qxdroid.si.SiReadOut
 import org.qxqx.qxdroid.si.SiacBatteryStatus
@@ -60,9 +62,9 @@ class BtleSiProtocolDecoder(
         val punchesEnd = 7 + punchCount * PUNCH_SIZE
         if (payload.size < punchesEnd) return
 
-        var checkTime = NO_TIME
-        var startTime = NO_TIME
-        var finishTime = NO_TIME
+        var checkTime: SiMillis? = null
+        var startTime: SiMillis? = null
+        var finishTime: SiMillis? = null
         val punches = ArrayList<SiPunch>(punchCount)
         repeat(punchCount) { index ->
             val offset = 7 + index * PUNCH_SIZE
@@ -72,9 +74,9 @@ class BtleSiProtocolDecoder(
             val time = parseReaderBtTime(timeInMs)
 
             when (punchType) {
-                CHECK -> if (checkTime == NO_TIME) checkTime = time
-                START, START_RESERVE -> if (startTime == NO_TIME) startTime = time
-                FINISH, FINISH_RESERVE -> if (finishTime == NO_TIME) finishTime = time
+                CHECK -> if (checkTime == null) checkTime = time
+                START, START_RESERVE -> if (startTime == null) startTime = time
+                FINISH, FINISH_RESERVE -> if (finishTime == null) finishTime = time
                 CONTROL -> punches += SiPunch(controlCode, time)
                 CLEAR -> { /* Skip clear record from course punches */ }
                 else -> {
@@ -121,12 +123,12 @@ class BtleSiProtocolDecoder(
         sendBleCommand?.invoke(CARD_DATA_UUID, FEEDBACK_OK_MSG)
     }
 
-    private fun parseReaderBtTime(timeInMs: Long): Int {
-        if (timeInMs == INVALID_TIME_MS || timeInMs == INVALID_TIME_MS_ALT || timeInMs < 0 || timeInMs >= 86_400_000L * 7) {
-            return NO_TIME
+    /** Time of day, `null` if there is no time. The Reader BT time can be up to a week long. */
+    private fun parseReaderBtTime(timeInMs: Long): SiMillis? {
+        if (timeInMs == INVALID_TIME_MS || timeInMs == INVALID_TIME_MS_ALT || timeInMs < 0 || timeInMs >= MSEC_PER_DAY * 7L) {
+            return null
         }
-        val timeOfDayMs = timeInMs % 86_400_000L
-        return (timeOfDayMs / 1000L).toInt()
+        return SiMillis((timeInMs % MSEC_PER_DAY).toInt())
     }
 
     private inner class MessageReassembler {
@@ -216,7 +218,6 @@ class BtleSiProtocolDecoder(
         const val FIRST_PACKET = 1
         const val MIDDLE_PACKET = 0
         const val LAST_PACKET = 2
-        const val NO_TIME = 61166
         const val INVALID_TIME_MS = 0xFFFFFFFFL
         const val INVALID_TIME_MS_ALT = 0xEEEEEEEE
     }

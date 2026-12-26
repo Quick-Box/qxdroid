@@ -33,6 +33,7 @@ import org.qxqx.qxdroid.si.SiDataFrame
 import org.qxqx.qxdroid.si.UsbSiProtocolDecoder
 import org.qxqx.qxdroid.si.SiReadOut
 import org.qxqx.qxdroid.si.SiCard
+import org.qxqx.qxdroid.si.toQxLivePunch
 import org.qxqx.qxdroid.si.toQxReadCard
 import org.qxqx.qxdroid.si.toSiRecCommand
 import org.qxqx.qxdroid.si.SiCardDetected
@@ -268,8 +269,10 @@ class QxService : Service() {
         serviceScope.launch {
             _readOutEvents.emit(readOut)
             publishToShv(readOut)
-            if (readOut is SiReadOut.Card) {
-                pushReadCardToQx(readOut.card)
+            when (readOut) {
+                is SiReadOut.Card -> pushReadCardToQx(readOut.card)
+                is SiReadOut.Punch -> pushLivePunchToQx(readOut.punch)
+                else -> {}
             }
             postCard(readOut)
         }
@@ -309,35 +312,55 @@ class QxService : Service() {
 
     /** Sends the card readout to qxeventd, which stores it in the event the API token belongs to. */
     private suspend fun pushReadCardToQx(card: SiCard) {
+        pushToQx("pushReadCard", "card", card.toQxReadCard(), "Card ${card.cardNumber}")
+    }
+
+    /** Sends the live punch to qxeventd, which stores it in the event the API token belongs to. */
+    private suspend fun pushLivePunchToQx(livePunch: SiLivePunch) {
+        val label = "Card ${livePunch.cardNumber} punch ${livePunch.punch.code}"
+        val punch = livePunch.toQxLivePunch()
+        if (punch == null) {
+            if (postQxEnabled && shvClient.connectionStatus.value is ConnectionStatus.Connected) {
+                publishLog.error(LOG_QX, "$label not pushed: punch has no time")
+            }
+            return
+        }
+        pushToQx("pushLivePunch", "punch", punch, label)
+    }
+
+    /**
+     * Calls eventctl [method] with param {[key]: [value], sender}, the sender is optional.
+     * Silently does nothing if Qx push is disabled or Qx is not connected.
+     */
+    private suspend fun pushToQx(method: String, key: String, value: RpcValue, label: String) {
         if (!postQxEnabled) {
             return
         }
-        val apiToken = qxApiToken
         if (shvClient.connectionStatus.value !is ConnectionStatus.Connected) {
             return
         }
+        val apiToken = qxApiToken
         if (apiToken.isEmpty()) {
-            publishLog.error(LOG_QX, "Card ${card.cardNumber} not pushed: API token is empty")
+            publishLog.error(LOG_QX, "$label not pushed: API token is empty")
             return
         }
         try {
             val result = shvClient.callShvMethod(
                 EVENTCTL_SHV_PATH,
-                "pushReadCard",
-                // param is {card, sender}, the sender is optional
+                method,
                 RpcValue.Map(buildMap {
-                    put("card", card.toQxReadCard())
+                    put(key, value)
                     sender.takeIf { it.isNotEmpty() }?.let { put("sender", RpcValue.String(it)) }
                 }),
                 // the broker fills the user ID in
                 userId = "",
                 extraMetaData = mapOf(QX_API_TOKEN to RpcValue.String(apiToken)),
             )
-            Timber.i("Pushed card ${card.cardNumber} to Qx event, result: ${result.toCpon()}")
-            publishLog.info(LOG_QX, "Card ${card.cardNumber} pushed, result: ${result.toCpon()}")
+            Timber.i("$method: $label pushed to Qx event, result: ${result.toCpon()}")
+            publishLog.info(LOG_QX, "$label pushed, result: ${result.toCpon()}")
         } catch (e: Exception) {
-            Timber.e(e, "Failed to push card ${card.cardNumber} to Qx event")
-            publishLog.error(LOG_QX, "Card ${card.cardNumber}: ${e.errorText()}")
+            Timber.e(e, "$method: failed to push $label to Qx event")
+            publishLog.error(LOG_QX, "$label: ${e.errorText()}")
         }
     }
 

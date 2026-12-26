@@ -1,6 +1,5 @@
 package org.qxqx.qxdroid.si
 
-import org.qxqx.qxdroid.NO_TIME
 import org.qxqx.qxdroid.bytesFromHex
 import org.qxqx.qxdroid.shv.RpcValue
 import org.qxqx.qxdroid.timeToString
@@ -100,7 +99,6 @@ data class SiCardRemoved(
 
 /**
  * Live punch sent by a station in autosend mode (transmit record, command 0xD3).
- * Punch time is seconds since midnight, [NO_TIME] if the station does not provide it.
  */
 data class SiLivePunch(
     val cardNumber: Long,
@@ -111,7 +109,7 @@ data class SiLivePunch(
             mapOf(
                 "cardNumber" to RpcValue.Int(cardNumber),
                 "code" to RpcValue.Int(punch.code),
-                "time" to RpcValue.Int(punch.time),
+                "time" to timeToRpcValue(punch.time),
             )
         )
     }
@@ -121,15 +119,18 @@ data class SiLivePunch(
     }
 }
 
+private fun timeToRpcValue(time: SiMillis?): RpcValue = time?.toRpcValue() ?: RpcValue.Null()
+
+/** [time] is `null` if there is none. */
 data class SiPunch(
     val code: Int,
-    val time: Int,
+    val time: SiMillis?,
 ) {
     fun toRpcValue(): RpcValue {
         return RpcValue.Map(
             mapOf(
                 "code" to RpcValue.Int(code),
-                "time" to RpcValue.Int(time),
+                "time" to timeToRpcValue(time),
             )
         )
     }
@@ -150,12 +151,13 @@ data class SiacBatteryStatus(
         )
     }
 }
+/** Times are `null` if the card does not have them. */
 data class SiCard(
     val cardKind: CardKind,
     val cardNumber: Long,
-    val checkTime: Int,
-    val startTime: Int,
-    val finishTime: Int,
+    val checkTime: SiMillis?,
+    val startTime: SiMillis?,
+    val finishTime: SiMillis?,
     val punches: Array<SiPunch>,
 ) : SiRecCommand() {
     var baterry: SiacBatteryStatus? = null
@@ -165,9 +167,9 @@ data class SiCard(
             mapOf(
                 "cardKind" to RpcValue.String(cardKind.toString()),
                 "cardNumber" to RpcValue.Int(cardNumber),
-                "checkTime" to RpcValue.Int(checkTime),
-                "startTime" to RpcValue.Int(startTime),
-                "finishTime" to RpcValue.Int(finishTime),
+                "checkTime" to timeToRpcValue(checkTime),
+                "startTime" to timeToRpcValue(startTime),
+                "finishTime" to timeToRpcValue(finishTime),
                 "punches" to RpcValue.List(punches.map { punch ->
                     punch.toRpcValue()
                 }),
@@ -203,18 +205,32 @@ $punchesStr
  * Times are milliseconds since midnight, times the card does not have are omitted.
  */
 fun SiCard.toQxReadCard(): RpcValue {
-    fun millis(time: Int): RpcValue? = if (time == NO_TIME) null else RpcValue.Int(time * 1000L)
     val card = mutableMapOf<String, RpcValue>("cardNumber" to RpcValue.Int(cardNumber))
-    millis(checkTime)?.let { card["checkTime"] = it }
-    millis(startTime)?.let { card["startTime"] = it }
-    millis(finishTime)?.let { card["finishTime"] = it }
+    checkTime?.let { card["checkTime"] = it.toRpcValue() }
+    startTime?.let { card["startTime"] = it.toRpcValue() }
+    finishTime?.let { card["finishTime"] = it.toRpcValue() }
     // qxeventd requires a time for each punch, punches without time are not sent
     card["punches"] = RpcValue.List(punches.mapNotNull { punch ->
-        millis(punch.time)?.let { time ->
-            RpcValue.Map(mapOf("code" to RpcValue.Int(punch.code.toLong()), "time" to time))
+        punch.time?.let { time ->
+            RpcValue.Map(mapOf("code" to RpcValue.Int(punch.code.toLong()), "time" to time.toRpcValue()))
         }
     })
     return RpcValue.Map(card)
+}
+
+/**
+ * Live punch in the qxeventd `LivePunch` format, the `punch` field of the `eventctl:pushLivePunch` param.
+ * Time is milliseconds since midnight, `null` if the punch has no time, qxeventd requires it.
+ */
+fun SiLivePunch.toQxLivePunch(): RpcValue? {
+    val time = punch.time ?: return null
+    return RpcValue.Map(
+        mapOf(
+            "cardNumber" to RpcValue.Int(cardNumber),
+            "code" to RpcValue.Int(punch.code.toLong()),
+            "time" to time.toRpcValue(),
+        )
+    )
 }
 
 data class GetSiCardResp(
@@ -262,8 +278,10 @@ private fun parseLivePunch(data: ByteArray): SiLivePunch {
     val cardNumber = decodeCardNumber(data, 2)
     val td = getUByte(data, 6).toInt()
     // TH, TL is 12h time, TD bit 0 is set for PM
-    val time12h = getUInt16(data, 7).toInt()
-    val time = if (time12h == NO_TIME) NO_TIME else time12h + (td and 1) * 12 * 3600
+    val time12h = SiMillis.fromSiSeconds(getUInt16(data, 7).toInt())
+    // TSS is the fraction of a second in 1/256 sec, if the station sends it
+    val fractionMs = if (data.size > 9) getUByte(data, 9).toInt() * 1000 / 256 else 0
+    val time = time12h?.let { SiMillis(it.msec + (td and 1) * SiMillis.MSEC_PER_DAY / 2 + fractionMs) }
     return SiLivePunch(cardNumber, SiPunch(stationCode, time))
 }
 

@@ -2,6 +2,7 @@ package org.qxqx.qxdroid
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.qxqx.qxdroid.si.SiMillis
 
 class UtilsTest {
     @Test
@@ -19,9 +20,18 @@ class UtilsTest {
 
     @Test
     fun testTimeToString() {
-        assertEquals("--:--:--", timeToString(NO_TIME))
-        assertEquals("00:00:00", timeToString(0))
-        assertEquals("11:36:54", timeToString(11 * 3600 + 36 * 60 + 54))
-        assertEquals("00:01:55", timeToString(115))
+        assertEquals("--:--:--", timeToString(null))
+        assertEquals("00:00:00", timeToString(SiMillis(0)))
+        assertEquals("11:36:54", timeToString(SiMillis((11 * 3600 + 36 * 60 + 54) * 1000)))
+        assertEquals("00:01:55", timeToString(SiMillis(115_000)))
+        assertEquals("00:01:55.250", timeToString(SiMillis(115_250)))
+    }
+
+    @Test
+    fun testSiMillis() {
+        assertEquals(null, SiMillis.fromSiSeconds(SiMillis.SI_NO_TIME))
+        assertEquals(SiMillis(115_000), SiMillis.fromSiSeconds(115))
+        assertEquals(SiMillis(10_000), SiMillis(5_000).since(SiMillis(SiMillis.MSEC_PER_DAY - 5_000)))
+        assertEquals(SiMillis(1_500), SiMillis(3_000).since(SiMillis(1_500)))
     }
 }

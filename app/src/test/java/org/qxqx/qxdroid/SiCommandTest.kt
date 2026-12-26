@@ -9,9 +9,11 @@ import org.qxqx.qxdroid.si.SiCardRemoved
 import org.qxqx.qxdroid.si.SiCmd
 import org.qxqx.qxdroid.si.SiDataFrame
 import org.qxqx.qxdroid.si.SiLivePunch
+import org.qxqx.qxdroid.si.SiMillis
 import org.qxqx.qxdroid.si.SiPunch
 import org.qxqx.qxdroid.si.SiReadOut
 import org.qxqx.qxdroid.si.UsbSiProtocolDecoder
+import org.qxqx.qxdroid.si.toQxLivePunch
 import org.qxqx.qxdroid.si.toSiRecCommand
 import java.util.UUID
 
@@ -62,15 +64,25 @@ class SiCommandTest {
     fun `toSiCommand should parse live punch transmit record`() {
         // CN1 CN0, SI3..SI0, TD (PM), TH TL = 3600 s, TSS = 128/256 s, MEM2..MEM0
         val frame = SiDataFrame(SiCmd.TRANSMIT_RECORD.code, bytesFromHex("001F 0016F57F 01 0E10 80 000000"))
-        val expected = SiLivePunch(cardNumber = 1504639L, punch = SiPunch(code = 31, time = 13 * 3600))
+        val expected = SiLivePunch(cardNumber = 1504639L, punch = SiPunch(code = 31, time = SiMillis(13 * 3600 * 1000 + 500)))
         assertEquals(expected, toSiRecCommand(frame))
     }
 
     @Test
     fun `toSiCommand should parse live punch of card 5`() {
         val frame = SiDataFrame(SiCmd.TRANSMIT_RECORD.code, bytesFromHex("0020 000110E9 00 EEEE 00 000000"))
-        val expected = SiLivePunch(cardNumber = 4329L, punch = SiPunch(code = 32, time = NO_TIME))
+        val expected = SiLivePunch(cardNumber = 4329L, punch = SiPunch(code = 32, time = null))
         assertEquals(expected, toSiRecCommand(frame))
+    }
+
+    @Test
+    fun `live punch is converted to qxeventd LivePunch with time in msec`() {
+        val punch = SiLivePunch(cardNumber = 8001234L, punch = SiPunch(code = 31, time = SiMillis(36_100_250)))
+        assertEquals(
+            """{"cardNumber":8001234,"code":31,"time":36100250}""",
+            punch.toQxLivePunch()!!.toCpon()
+        )
+        assertNull(SiLivePunch(cardNumber = 8001234L, punch = SiPunch(code = 31, time = null)).toQxLivePunch())
     }
 
     @Test
@@ -205,7 +217,7 @@ class SiCommandTest {
         decoder.onDataFrame(card6Response(7, card6PunchBlock(punches.drop(32))))
 
         assertNotNull(readCard)
-        assertEquals(punches, readCard!!.punches.map { it.code to it.time })
+        assertEquals(punches.map { (code, time) -> code to SiMillis(time * 1000) }, readCard!!.punches.map { it.code to it.time })
         assertEquals(
             listOf(6, 7),
             sentFrames.filter { it.command == SiCmd.GET_CARD_6.code }.map { it.data.single().toInt() }
@@ -227,7 +239,7 @@ class SiCommandTest {
         decoder.onDataFrame(card6Response(7, card6PunchBlock(punches.drop(32))))
 
         assertNotNull(readCard)
-        assertEquals(punches, readCard!!.punches.map { it.code to it.time })
+        assertEquals(punches.map { (code, time) -> code to SiMillis(time * 1000) }, readCard!!.punches.map { it.code to it.time })
         assertEquals(
             listOf(6, 7),
             sentFrames.filter { it.command == SiCmd.GET_CARD_6.code }.map { it.data.single().toInt() }
@@ -260,7 +272,7 @@ class SiCommandTest {
         assertNotNull(readCard)
         assertEquals(6000123L, readCard!!.cardNumber)
         assertEquals(CardKind.TCARD, readCard.cardKind)
-        assertEquals(punches, readCard.punches.map { it.code to it.time })
+        assertEquals(punches.map { (code, time) -> code to SiMillis(time * 1000) }, readCard.punches.map { it.code to it.time })
     }
 
     private fun card89ptResponse(blockNumber: Int, blockData: ByteArray): SiDataFrame {
@@ -460,12 +472,12 @@ class SiCommandTest {
         val card = (readOuts[0] as SiReadOut.Card).card
         assertEquals(8631076L, card.cardNumber)
         assertEquals(CardKind.SIAC, card.cardKind)
-        assertEquals("09:52:56", timeToString(card.checkTime))
+        assertEquals("09:52:56.864", timeToString(card.checkTime))
         assertEquals("--:--:--", timeToString(card.startTime))
         assertEquals("--:--:--", timeToString(card.finishTime))
         assertEquals(1, card.punches.size)
         assertEquals(48, card.punches[0].code)
-        assertEquals("10:03:50", timeToString(card.punches[0].time))
+        assertEquals("10:03:50.896", timeToString(card.punches[0].time))
 
         assertNotNull(card.baterry)
         assertEquals(3.10, card.baterry!!.voltage, 0.01)
@@ -478,7 +490,7 @@ class SiCommandTest {
     }
 
     @Test
-    fun `BtleSiProtocolDecoder should handle invalid times as NO_TIME`() {
+    fun `BtleSiProtocolDecoder should handle invalid times as null`() {
         val readOuts = mutableListOf<SiReadOut>()
         val decoder = org.qxqx.qxdroid.bt.BtleSiProtocolDecoder(
             onReadOut = { readOuts.add(it) }
