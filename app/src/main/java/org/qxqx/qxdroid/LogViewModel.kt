@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.qxqx.qxdroid.si.CardKind
+import org.qxqx.qxdroid.si.SiCard
 import org.qxqx.qxdroid.si.SiLivePunch
 import org.qxqx.qxdroid.si.SiMillis
 import org.qxqx.qxdroid.si.SiPunch
@@ -42,8 +44,33 @@ class LogViewModel : ViewModel() {
         )
     }
 
+    /**
+     * Publishes a fake card readout, for testing without SI hardware in debug builds.
+     * Check 2 min before start, start 30 min ago, a punch every 6 min, finish now.
+     */
+    fun sendTestReadCard() {
+        val nowSec = LocalTime.now().toSecondOfDay()
+        fun minutesAgo(minutes: Int) =
+            SiMillis(Math.floorMod(nowSec - minutes * 60, SECONDS_PER_DAY) * 1000)
+        val punches = TEST_CONTROL_CODES.mapIndexed { index, code ->
+            SiPunch(code, minutesAgo(TEST_RACE_MINUTES - (index + 1) * 6))
+        }
+        val card = SiCard(
+            cardKind = CardKind.fromCardNumber(TEST_CARD_NUMBER),
+            cardNumber = TEST_CARD_NUMBER,
+            checkTime = minutesAgo(TEST_RACE_MINUTES + 2),
+            startTime = minutesAgo(TEST_RACE_MINUTES),
+            finishTime = minutesAgo(0),
+            punches = punches.toTypedArray(),
+        )
+        qxService?.publishReadOut(SiReadOut.Card(card), ReaderSource.TEST)
+    }
+
     private companion object {
         const val TEST_STATION_CODE = 42
         const val TEST_CARD_NUMBER = 123456L
+        const val TEST_RACE_MINUTES = 30
+        val TEST_CONTROL_CODES = listOf(31, 32, 33, 34)
+        const val SECONDS_PER_DAY = 24 * 3600
     }
 }

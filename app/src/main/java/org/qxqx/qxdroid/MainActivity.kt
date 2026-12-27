@@ -279,7 +279,7 @@ enum class AppDestinations(
     SI_READER("USB Reader", Icons.Default.AppShortcut),
     BT_READER("BT Reader", Icons.Filled.Bluetooth),
     SHV_CLOUD("Cloud", Icons.Filled.Cloud),
-    LOG("Log", Icons.AutoMirrored.Filled.List),
+    LOG("Reader Log", Icons.AutoMirrored.Filled.List),
 }
 
 @Preview(showBackground = true)

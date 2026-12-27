@@ -119,6 +119,13 @@ fun ReaderLogPane(
                                 viewModel.sendTestPunch()
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Test Read Card") },
+                            onClick = {
+                                isMenuExpanded = false
+                                viewModel.sendTestReadCard()
+                            }
+                        )
                     }
                 }
             }
