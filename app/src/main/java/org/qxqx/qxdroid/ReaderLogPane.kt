@@ -43,7 +43,7 @@ import org.qxqx.qxdroid.si.CardKind
 import org.qxqx.qxdroid.si.SiReadOut
 
 @Composable
-fun LogPane(
+fun ReaderLogPane(
     viewModel: LogViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -87,10 +87,10 @@ fun LogPane(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Share Log CPON") },
+                        text = { Text("Share Log JSON") },
                         onClick = {
                             isMenuExpanded = false
-                            shareText(context, readOutLog.toCpon())
+                            shareText(context, readOutLog.toJson())
                         }
                     )
                     DropdownMenuItem(

@@ -262,7 +262,7 @@ fun QxDroidApp(
                     )
                 }
                 AppDestinations.LOG -> {
-                    LogPane(
+                    ReaderLogPane(
                         viewModel = logViewModel,
                         modifier = Modifier.padding(innerPadding)
                     )
