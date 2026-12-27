@@ -26,8 +26,8 @@ configure<ApplicationExtension> {
         applicationId = "org.qxqx.qxdroid"
         minSdk = 33
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.3.0"
+        versionCode = 12
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
