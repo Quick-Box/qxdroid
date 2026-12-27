@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.qxqx.qxdroid.si.CardKind
 import org.qxqx.qxdroid.si.SiReadOut
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ReaderLogPane(
@@ -52,6 +57,8 @@ fun ReaderLogPane(
     var isMenuExpanded by remember { mutableStateOf(false) }
     val readOutLogState = rememberLazyListState()
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val fileTimestampFormat = remember { SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US) }
 
     LaunchedEffect(readOutLog.size) {
         if (readOutLog.isNotEmpty()) {
@@ -90,7 +97,11 @@ fun ReaderLogPane(
                         text = { Text("Share Log JSON") },
                         onClick = {
                             isMenuExpanded = false
-                            shareText(context, readOutLog.toJson())
+                            val log = readOutLog
+                            val fileName = "readout-log-${fileTimestampFormat.format(Date())}.json"
+                            coroutineScope.launch {
+                                shareFile(context, fileName, "application/json") { log.toJson() }
+                            }
                         }
                     )
                     DropdownMenuItem(
